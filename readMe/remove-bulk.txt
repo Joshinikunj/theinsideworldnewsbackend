@@ -1,0 +1,123 @@
+==========================================
+Bulk Delete Users API
+==========================================
+
+Description
+-----------
+Deletes multiple user records matching the provided filter. Depending on
+your application's configuration, this endpoint performs either a soft
+delete (recommended) or a permanent delete.
+
+Endpoint
+--------
+DELETE /api/v1/users/bulk
+
+Base URL
+--------
+http://localhost:6001
+
+Headers
+-------
+Content-Type: application/json
+Authorization: Bearer <access_token>
+
+Request Body
+------------
+
+{
+  "filter": {
+    "role": {
+      "$in": [
+        "manager"
+      ]
+    }
+  }
+}
+
+Request Parameters
+------------------
+
+filter               Object      Required
+    MongoDB filter used to identify the documents to delete.
+
+Example cURL
+------------
+
+curl --request DELETE \
+  --url http://localhost:6001/api/v1/users/bulk \
+  --header "Authorization: Bearer <access_token>" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "filter": {
+      "role": {
+        "$in": [
+          "manager"
+        ]
+      }
+    }
+}'
+
+Success Response
+----------------
+
+Status Code:
+200 OK
+
+Example Response
+
+{
+  "success": true,
+  "message": "Bulk delete completed successfully.",
+  "data": {
+    "deletedCount": 5
+  }
+}
+
+Possible Error Responses
+------------------------
+
+400 Bad Request
+
+Missing filter
+
+{
+  "success": false,
+  "message": "\"filter\" is required."
+}
+
+Empty filter
+
+{
+  "success": false,
+  "message": "\"filter\" cannot be empty."
+}
+
+No matching records
+
+{
+  "success": false,
+  "message": "No matching records found."
+}
+
+Notes
+-----
+
+• Deletes all documents matching the provided MongoDB filter.
+• Supports MongoDB query operators such as:
+    - $in
+    - $nin
+    - $eq
+    - $ne
+    - $gt
+    - $gte
+    - $lt
+    - $lte
+    - $regex
+    - etc.
+• If soft delete is enabled, matching documents are updated instead of
+  being permanently removed:
+    - isDeleted = true
+    - deletedBy = <authenticated user id>
+    - deletedAt = current timestamp
+• Audit fields are automatically maintained.
+• Returns the total number of deleted (or soft deleted) documents.

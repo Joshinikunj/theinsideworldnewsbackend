@@ -1,0 +1,171 @@
+==========================================
+Bulk Update Users API
+==========================================
+
+Description
+-----------
+Updates multiple user records in a single request using MongoDB-style
+filter and update operations. Multiple update operations can be executed
+in one API call.
+
+Endpoint
+--------
+PATCH /api/v1/users/bulk
+
+Base URL
+--------
+http://localhost:6001
+
+Headers
+-------
+Content-Type: application/json
+Authorization: Bearer <access_token>
+
+Request Body
+------------
+
+{
+  "operations": [
+    {
+      "filter": {
+        "role": "user"
+      },
+      "update": {
+        "$set": {
+          "isActive": true
+        }
+      }
+    },
+    {
+      "filter": {
+        "role": "manager"
+      },
+      "update": {
+        "$set": {
+          "isActive": false
+        }
+      }
+    }
+  ]
+}
+
+Request Parameters
+------------------
+
+operations           Array      Required
+    List of update operations.
+
+Operation Object
+----------------
+
+filter               Object     Required
+    MongoDB filter used to identify the documents to update.
+
+update               Object     Required
+    MongoDB update query.
+    Supports operators like:
+      - $set
+      - $unset
+      - $inc
+      - $push
+      - $pull
+      - etc.
+
+Example cURL
+------------
+
+curl --request PATCH \
+  --url http://localhost:6001/api/v1/users/bulk \
+  --header "Authorization: Bearer <access_token>" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "operations": [
+      {
+        "filter": {
+          "role": "user"
+        },
+        "update": {
+          "$set": {
+            "isActive": true
+          }
+        }
+      },
+      {
+        "filter": {
+          "role": "manager"
+        },
+        "update": {
+          "$set": {
+            "isActive": false
+          }
+        }
+      }
+    ]
+}'
+
+Success Response
+----------------
+
+Status Code:
+200 OK
+
+Example Response
+
+{
+  "success": true,
+  "message": "Bulk update completed successfully.",
+  "data": {
+    "matchedCount": 12,
+    "modifiedCount": 12
+  }
+}
+
+Possible Error Responses
+------------------------
+
+400 Bad Request
+
+Missing operations
+
+{
+  "success": false,
+  "message": "\"operations\" is required."
+}
+
+Empty operations array
+
+{
+  "success": false,
+  "message": "\"operations\" must contain at least one operation."
+}
+
+Missing filter
+
+{
+  "success": false,
+  "message": "\"filter\" is required."
+}
+
+Missing update
+
+{
+  "success": false,
+  "message": "\"update\" is required."
+}
+
+Invalid update operator
+
+{
+  "success": false,
+  "message": "Invalid MongoDB update operator."
+}
+
+Notes
+-----
+
+• Executes multiple update operations in a single request.
+• Each operation contains a MongoDB filter and update object.
+• Supports all standard MongoDB update operators.
+• Audit fields such as updatedBy and updatedAt are automatically updated.
+• Documents marked as soft deleted may be excluded depending on repository configuration.
+• Returns the total matched and modified document counts.

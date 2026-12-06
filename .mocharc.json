@@ -1,0 +1,6 @@
+{
+  "require": ["dotenv/config"],
+  "spec": "tests/**/*.test.js",
+  "timeout": 10000,
+  "exit": true
+}

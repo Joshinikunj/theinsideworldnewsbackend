@@ -1,0 +1,324 @@
+**API Documentation: QueryBuilder & AggregateQueryBuilder**
+
+Complete reference for request body (Postman), filters, operators, search, sort, fields, populate, pagination, responses, defaults, limits, and error behavior.
+
+---
+
+### 1. Recommended Usage
+
+**QueryBuilder** (simple `find` + optional populate):
+
+```js
+const result = await QueryBuilder
+  .fromBody(req.body, {
+    model: Patient,
+    searchableFields: ['name', 'phone'],
+    // denyFields: ['secret'], // optional extra hidden fields
+  })
+  .exec(Patient);   // or .exec() if model was passed in options
+```
+
+**AggregateQueryBuilder** (aggregation + proper populate + extraMatch):
+
+```js
+const result = await AggregateQueryBuilder
+  .fromBody(Patient, req.body, {
+    searchableFields: ['name', 'phone', 'city.state.name'],
+    extraMatch: { isDeleted: { $ne: true } }, // server-side only
+    alwaysExclude: ['password'],
+    // allowedPopulate: ['city', 'city.state'], // optional whitelist
+  })
+  .exec();
+```
+
+Both return the same response shape.
+
+---
+
+### 2. Request Body Structure (POST /resource/search)
+
+```json
+{
+  "filter": { ... },          // object (required shape, can be empty)
+  "search": "string",         // optional free-text search
+  "sort": "-createdAt,name",  // string or array
+  "fields": "name,phone,-_id",// string or array (projection)
+  "populate": [ ... ],        // array (or string DSL for QueryBuilder only)
+  "page": 1,                  // number
+  "limit": 20,                // number
+  "withCount": true           // boolean (default true)
+}
+```
+
+| Field        | Type                  | Default          | Notes |
+|--------------|-----------------------|------------------|-------|
+| `filter`     | object                | `{}`             | Must be plain object |
+| `search`     | string / number       | —                | Max 100 chars |
+| `sort`       | string / string[]     | `"-createdAt"`   | Max 50 tokens |
+| `fields`     | string / string[]     | — (all fields)   | Max 50 tokens. Cannot mix include + exclude |
+| `populate`   | array / string*       | `[]`             | *string DSL only on QueryBuilder |
+| `page`       | number                | `1`              | ≥ 1 |
+| `limit`      | number                | `20`             | 1–100 |
+| `withCount`  | boolean / `"false"`   | `true`           | `false` → faster “load more” (no total count) |
+
+---
+
+### 3. Filter Operators (Cheat Sheet)
+
+All operators are written **without** the `$` prefix in the body.
+
+| Body Key | Mongo Operator | Value Type          | Example |
+|----------|----------------|---------------------|---------|
+| `eq`     | `$eq`          | primitive           | `{ "age": { "eq": 25 } }` |
+| `ne`     | `$ne`          | primitive           | `{ "status": { "ne": "deleted" } }` |
+| `gt`     | `$gt`          | number / date       | `{ "price": { "gt": 100 } }` |
+| `gte`    | `$gte`         | number / date       | `{ "price": { "gte": 100 } }` |
+| `lt`     | `$lt`          | number / date       | `{ "price": { "lt": 500 } }` |
+| `lte`    | `$lte`         | number / date       | `{ "price": { "lte": 500 } }` |
+| `in`     | `$in`          | array / comma string| `{ "status": { "in": ["active","pending"] } }` |
+| `nin`    | `$nin`         | array / comma string| `{ "status": { "nin": "deleted,banned" } }` |
+| `all`    | `$all`         | array               | `{ "tags": { "all": ["a","b"] } }` |
+| `regex`  | `$regex`       | string              | `{ "name": { "regex": "^An" } }` (auto `i`) |
+| `exists` | `$exists`      | boolean / `"true"`  | `{ "email": { "exists": true } }` |
+| `size`   | `$size`        | non-neg integer     | `{ "tags": { "size": 3 } }` |
+
+**Nested objects** become dot paths automatically:
+
+```json
+"filter": {
+  "address": {
+    "city": "Mumbai",
+    "pincode": { "gte": 400000 }
+  }
+}
+```
+→ `{ "address.city": "Mumbai", "address.pincode": { "$gte": 400000 } }`
+
+**Logical operators** (AggregateQueryBuilder only):
+
+```json
+"filter": {
+  "$or": [
+    { "status": "active" },
+    { "priority": { "gte": 5 } }
+  ],
+  "$and": [ ... ],
+  "$nor": [ ... ]
+}
+```
+Max 20 branches. `$`-prefixed keys other than these are rejected.
+
+**Array as value** = exact match against array field (or `$in` style for some cases).
+
+**Null / primitive** = equality.
+
+---
+
+### 4. Full Postman Body Examples
+
+#### Basic list + pagination
+```json
+{
+  "page": 1,
+  "limit": 20
+}
+```
+
+#### Filter + range + search + sort + fields
+```json
+{
+  "filter": {
+    "status": "active",
+    "price": { "gte": 100, "lte": 500 },
+    "tags": { "in": ["shoes", "running"] },
+    "createdAt": { "gte": "2025-01-01" }
+  },
+  "search": "nike air",
+  "sort": "-createdAt,name",
+  "fields": "name,price,status,createdAt",
+  "page": 2,
+  "limit": 10,
+  "withCount": true
+}
+```
+
+#### Nested filter
+```json
+{
+  "filter": {
+    "address.city": "Mumbai",
+    "address": {
+      "pincode": { "gte": 400001, "lte": 400100 }
+    }
+  }
+}
+```
+
+#### Regex + exists + size
+```json
+{
+  "filter": {
+    "name": { "regex": "^A" },
+    "email": { "exists": true },
+    "tags": { "size": 2 }
+  }
+}
+```
+
+#### Populate (array form – preferred)
+```json
+{
+  "populate": [
+    {
+      "path": "city",
+      "select": "name state"
+    },
+    {
+      "path": "doctor",
+      "select": "name email",
+      "populate": [
+        { "path": "specialization", "select": "title" }
+      ]
+    }
+  ]
+}
+```
+
+#### Populate string DSL (QueryBuilder only)
+```json
+{
+  "populate": "city:name|state,doctor:name,doctor.specialization:title"
+}
+```
+
+#### Load-more style (no total count)
+```json
+{
+  "page": 3,
+  "limit": 20,
+  "withCount": false
+}
+```
+
+#### Complex Aggregate example
+```json
+{
+  "filter": {
+    "$or": [
+      { "status": "active" },
+      { "priority": { "gte": 8 } }
+    ],
+    "city.state.name": "Maharashtra"
+  },
+  "search": "lab",
+  "sort": "-createdAt",
+  "fields": "name,phone,city,status",
+  "populate": [
+    { "path": "city", "select": "name state" },
+    { "path": "createdBy", "select": "name" }
+  ],
+  "page": 1,
+  "limit": 25
+}
+```
+
+---
+
+### 5. Response Shape (always the same)
+
+**With `withCount: true` (default)**
+```json
+{
+  "data": [ /* array of documents */ ],
+  "total": 157,
+  "page": 2,
+  "limit": 20,
+  "totalPages": 8,
+  "hasNextPage": true
+}
+```
+
+**With `withCount: false`**
+```json
+{
+  "data": [ /* ≤ limit items */ ],
+  "total": null,
+  "page": 2,
+  "limit": 20,
+  "totalPages": null,
+  "hasNextPage": true   // true if more than `limit` rows were fetched
+}
+```
+
+Documents are **lean** (plain objects) by default.
+
+---
+
+### 6. Defaults & Hard Limits
+
+| Setting              | Default | Hard Limit |
+|----------------------|---------|------------|
+| `limit`              | 20      | 100        |
+| `page`               | 1       | skip ≤ 50 000 |
+| `maxFilterDepth`     | 5       | —          |
+| `maxInListSize`      | 1000    | —          |
+| `maxSearchLength`    | 100     | —          |
+| `maxRegexLength`     | 100     | —          |
+| `maxListItems` (sort/fields) | 50 | — |
+| `maxPopulateDepth`   | 3       | —          |
+| `maxPopulatePaths`   | 8       | —          |
+| `maxLogicalBranches` | 20      | Aggregate only |
+| `maxTimeMS`          | 15 000  | —          |
+| Default sort         | `-createdAt` + `_id` stable | — |
+
+---
+
+### 7. Security & Protection Features
+
+- **Hidden fields** (`select: false` in schema + `denyFields` / `alwaysExclude`) cannot be filtered, sorted, searched, or selected.
+- `+field` (force-include) is always rejected.
+- Path validation: only `[\w-]+(\.[\w-]+)*` — no `$`, `__proto__`, spaces, brackets.
+- Regex is sanitized (length + catastrophic-backtracking patterns blocked).
+- AggregateQueryBuilder casts values according to schema (ObjectId, Date, Number, etc.).
+- `extraMatch` (Aggregate) is always ANDed and cannot be overridden by the client.
+- Populate through array-of-subdocs is blocked on Aggregate (use QueryBuilder for those).
+
+---
+
+### 8. Common Error Responses (400)
+
+```json
+{ "message": "Field \"password\" cannot be used in filter fields" }
+{ "message": "\"filter\" must be an object" }
+{ "message": "Filter is nested too deeply" }
+{ "message": "\"in\" on \"status\" has too many values (max 1000)" }
+{ "message": "\"fields\" cannot mix inclusion and exclusion" }
+{ "message": "Force-including fields (\"+field\") is not allowed" }
+{ "message": "Populate is nested too deeply (max 3)" }
+{ "message": "Cannot populate \"items.product\": it is not a ref path" }
+{ "message": "Requested page is too deep. Narrow the filters or search instead." }
+{ "message": "\"regex\" on \"name\" is too complex" }
+```
+
+---
+
+### 9. Quick Postman Cheat Sheet
+
+| Goal                         | Body snippet |
+|------------------------------|--------------|
+| Page 1, 20 items             | `{ "page": 1, "limit": 20 }` |
+| Active + price range         | `"filter": { "status": "active", "price": { "gte": 100, "lte": 999 } }` |
+| Search name/phone            | `"search": "ankit"` + `searchableFields` on server |
+| Newest first                 | `"sort": "-createdAt"` |
+| Only name + phone            | `"fields": "name,phone"` |
+| Exclude `_id`                | `"fields": "-_id"` |
+| Populate city                | `"populate": [{ "path": "city", "select": "name" }]` |
+| Load more (no total)         | `"withCount": false` |
+| OR condition                 | `"filter": { "$or": [ { "a": 1 }, { "b": 2 } ] }` (Aggregate) |
+| Nested path filter           | `"filter": { "address.city": "Mumbai" }` |
+
+---
+
+Copy any of the JSON bodies above directly into Postman → Body → raw → JSON.
+
+If you need a ready-to-import Postman Collection JSON or OpenAPI snippet for a specific model (Patient, etc.), just tell me the model fields and I will generate it.

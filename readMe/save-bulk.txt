@@ -1,0 +1,164 @@
+==========================================
+Create Bulk Users API
+==========================================
+
+Description
+-----------
+Creates multiple users in a single request. This endpoint is useful for
+bulk imports, data migration, or creating many users at once.
+
+Endpoint
+--------
+POST /api/v1/users/bulk
+
+Base URL
+--------
+http://localhost:6001
+
+Headers
+-------
+Content-Type: application/json
+Authorization: Bearer <access_token>
+
+Request Body
+------------
+
+{
+  "items": [
+    {
+      "name": "User 4",
+      "email": "user56@example.com",
+      "role": "user"
+    },
+    {
+      "name": "User 5",
+      "email": "user57@example.com",
+      "role": "manager"
+    }
+  ]
+}
+
+Request Parameters
+------------------
+
+items                Array      Required
+    List of user objects to create.
+
+User Object
+-----------
+
+name                 String     Required
+    User's full name.
+
+email                String     Required
+    User's unique email address.
+
+role                 String     Optional
+    User role.
+    Example:
+        user
+        manager
+        admin
+
+Example cURL
+------------
+
+curl --request POST \
+  --url http://localhost:6001/api/v1/users/bulk \
+  --header "Authorization: Bearer <access_token>" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "items": [
+      {
+        "name": "User 4",
+        "email": "user56@example.com",
+        "role": "user"
+      },
+      {
+        "name": "User 5",
+        "email": "user57@example.com",
+        "role": "manager"
+      }
+    ]
+}'
+
+Success Response
+----------------
+
+Status Code:
+201 Created
+
+Example Response
+
+{
+  "success": true,
+  "message": "Users created successfully.",
+  "data": {
+    "insertedCount": 2,
+    "items": [
+      {
+        "_id": "6891f4d1e6b3f3f0d4d1a101",
+        "name": "User 4",
+        "email": "user56@example.com",
+        "role": "user"
+      },
+      {
+        "_id": "6891f4d1e6b3f3f0d4d1a102",
+        "name": "User 5",
+        "email": "user57@example.com",
+        "role": "manager"
+      }
+    ]
+  }
+}
+
+Possible Error Responses
+------------------------
+
+400 Bad Request
+
+Missing items array
+
+{
+  "success": false,
+  "message": "\"items\" is required."
+}
+
+Empty items array
+
+{
+  "success": false,
+  "message": "\"items\" must contain at least one object."
+}
+
+Duplicate email
+
+{
+  "success": false,
+  "message": "Email already exists."
+}
+
+Validation error
+
+{
+  "success": false,
+  "message": "Validation failed.",
+  "errors": [
+    {
+      "field": "items[0].email",
+      "message": "Invalid email format."
+    }
+  ]
+}
+
+Notes
+-----
+
+• Creates multiple users in one request.
+• All records are validated before insertion.
+• Audit fields (createdBy, updatedBy, createdAt, updatedAt) are filled automatically.
+• Soft delete fields are initialized automatically:
+    - isDeleted = false
+    - isActive = true
+• If any unique field (such as email) already exists, validation will fail.
+• Returns the total number of inserted records along with the created user data.
